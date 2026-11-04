@@ -28,7 +28,8 @@ tissue$Tissue    <- as.factor(tissue$Tissue) # making everything a factor for mu
 tissue <- tissue %>%
   mutate(
     P_g = Biomass_g * (P / 100), # original data is %, not proportion
-    N_g = Biomass_g * (N / 100)
+    N_g = Biomass_g * (N / 100),
+    P_mg = P_g * 1000             # P mass in mg for later sections
   )
 
 # ****************************************************
@@ -53,7 +54,6 @@ summary_data <- data %>%
     mean_root_biomass = mean(Root_biomass_g, na.rm = TRUE),
     sd_root_biomass = sd(Root_biomass_g, na.rm = TRUE),
     se_root_biomass = sd(Root_biomass_g, na.rm = TRUE) / sqrt(n()),
-    
     
     # AMF colonization
     mean_pct_total = mean(Hyph_colonization + Arb_colonization, na.rm = TRUE),
@@ -99,18 +99,14 @@ summary_tissue <- tissue %>%
     mean_P_g = mean(P_g, na.rm = TRUE),
     se_P_g   = sd(P_g, na.rm = TRUE) / sqrt(n()),
     
+    mean_P_mg = mean(P_mg, na.rm = TRUE),
+    se_P_mg   = sd(P_mg, na.rm = TRUE) / sqrt(n()),
+    
     mean_N_g = mean(N_g, na.rm = TRUE),
     se_N_g   = sd(N_g, na.rm = TRUE) / sqrt(n()),
     
     n = n(),
     .groups = "drop"
-  )
-
-# create new N (g) and P (g) columns from %N and %P
-tissue <- tissue %>%
-  mutate(
-    P_g = Biomass_g * (P / 100), #original data is %, not proportion
-    N_g = Biomass_g * (N / 100)
   )
 
 # ****************************************************
@@ -146,7 +142,6 @@ treatment_colors <- c(
   "Fertilizer"      = "#E63946",   # positive control (red stands out)
   "Neg_ctrl"        = "#CCCCCC"    # negative control (neutral gray)
 )
-
 
 # Helper functions ----
 get_tukey_letters <- function(aov_object) {
@@ -322,6 +317,12 @@ ggplot(plot_data_harvestindex, aes(x = reorder(Treatment, mean_harvest_index),
 # ****************************************************
 # Part 2: Plant tissue nutrients ----
 # ****************************************************
+## Data prep ----
+# filter by tissue type
+r <- filter(tissue, Tissue == "Root") 
+abg <- filter(tissue, Tissue == "ABG") 
+g <- filter(tissue, Tissue == "Grain") 
+
 ## Crude protein ----
 # Crude protein in roots
 anova_prot_r <- aov(Crude_protein ~ Treatment, data = r)
@@ -805,57 +806,57 @@ ggplot(tissue_P, aes(x = Treatment_ordered, y = mean_P, fill = Treatment)) +
     legend.position    = "none"
   )
 
-## P mass (g) ----
+## P mass (mg) ----
 ### ANOVA ----
 # P in roots
-anova_P_g_r <- aov(P_g ~ Treatment, data = r)
-summary(anova_P_g_r)
+anova_P_mg_r <- aov(P_mg ~ Treatment, data = r)
+summary(anova_P_mg_r)
 
-tukey_P_g_r <- TukeyHSD(anova_P_g_r)
-tukey_P_g_r 
+tukey_P_mg_r <- TukeyHSD(anova_P_mg_r)
+tukey_P_mg_r 
 
-shapiro.test(anova_P_g_r$residuals)
-# W = 0.96397, p-value = 0.5233
+shapiro.test(anova_P_mg_r$residuals)
+# W = 0.96526, p-value = 0.5527
 
 # P in above ground biomass
-anova_P_g_abg <- aov(P_g ~ Treatment, data = abg)
-summary(anova_P_g_abg)
+anova_P_mg_abg <- aov(P_mg ~ Treatment, data = abg)
+summary(anova_P_mg_abg)
 
-tukey_P_g_abg <- TukeyHSD(anova_P_g_abg)
-tukey_P_g_abg
+tukey_P_mg_abg <- TukeyHSD(anova_P_mg_abg)
+tukey_P_mg_abg
 
-shapiro.test(anova_P_g_abg$residuals)
-# W = 0.96034, p-value = 0.4452
+shapiro.test(anova_P_mg_abg$residuals)
+# W = 0.95817, p-value = 0.4028
 
 # P in grain
-anova_P_g_g <- aov(P_g ~ Treatment, data = g)
-summary(anova_P_g_g)
+anova_P_mg_g <- aov(P_mg ~ Treatment, data = g)
+summary(anova_P_mg_g)
 
-tukey_P_g_g <- TukeyHSD(anova_P_g_g)
-tukey_P_g_g
+tukey_P_mg_g <- TukeyHSD(anova_P_mg_g)
+tukey_P_mg_g
 
-shapiro.test(anova_P_g_g$residuals)
-# W = 0.94781, p-value = 0.2427
+shapiro.test(anova_P_mg_g$residuals)
+# W = 0.94763, p-value = 0.2406
 
 ### Tukey letters ----
-letters_P_g <- combine_tissue_letters(get_tukey_letters(anova_P_g_r),
-                                      get_tukey_letters(anova_P_g_abg),
-                                      get_tukey_letters(anova_P_g_g))
+letters_P_mg <- combine_tissue_letters(get_tukey_letters(anova_P_mg_r),
+                                      get_tukey_letters(anova_P_mg_abg),
+                                      get_tukey_letters(anova_P_mg_g))
 
 ### Faceted bar plot ----
-tissue_P_g <- summary_tissue %>%
-  left_join(letters_P_g, by = c("Tissue", "Treatment")) %>%
+tissue_P_mg <- summary_tissue %>%
+  left_join(letters_P_mg, by = c("Tissue", "Treatment")) %>%
   mutate(
     Treatment         = factor(Treatment, levels = names(treatment_colors)),
     Treatment_display = recode(as.character(Treatment), !!!treatment_labels),
-    Treatment_ordered = reorder_within(Treatment_display, mean_P_g, Tissue)
+    Treatment_ordered = reorder_within(Treatment_display, mean_P_mg, Tissue)
   )
 
-ggplot(tissue_P_g, aes(x = Treatment_ordered, y = mean_P_g, fill = Treatment)) +
+ggplot(tissue_P_mg, aes(x = Treatment_ordered, y = mean_P_g, fill = Treatment)) +
   geom_bar(stat = "identity", color = "black", linewidth = 0.3) +
-  geom_errorbar(aes(ymin = mean_P_g - se_P_g, ymax = mean_P_g + se_P_g),
+  geom_errorbar(aes(ymin = mean_P_mg - se_P_mg, ymax = mean_P_mg + se_P_mg),
                 width = 0.2, linewidth = 0.6, color = "grey30") +
-  geom_text(aes(y = mean_P_g + se_P_g, label = tukey_label),
+  geom_text(aes(y = mean_P_mg + se_P_mg, label = tukey_label),
             size = 3.5, vjust = -0.4) +
   facet_wrap(~ Tissue, scales = "free", labeller = as_labeller(tissue_labels)) +
   scale_x_reordered() +
@@ -864,7 +865,7 @@ ggplot(tissue_P_g, aes(x = Treatment_ordered, y = mean_P_g, fill = Treatment)) +
   labs(
     title = expression(bold("Total P mass by Plant Tissue")),
     x     = NULL,
-    y     = expression(bold("Mean P mass (g)")),
+    y     = expression(bold("Mean P mass (mg)")),
     fill  = "Treatment"
   ) +
   theme_bw(base_size = 12) +
