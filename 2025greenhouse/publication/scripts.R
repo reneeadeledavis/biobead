@@ -113,18 +113,21 @@ summary_tissue <- tissue %>%
 # Plot preparation ----
 # ****************************************************
 
-# Set color palette
+# Set plot labels
 treatment_labels <- c(
   "BB_AMF"          = "BioBead (AMF)",
   "BB_Bac"          = "BioBead (Bacteria)",
   "BioBead"         = "BioBead (Mix)",
   "Fertilizer"      = "Synthetic Fertilizer",
-  "HardyGro"        = "HardyGro",
+  "HardyGro"        = "Commercial",
   "Hydrogel"        = "Empty Bead",
   "Microbes_Liquid" = "Liquid Consortia",
-  "Neg_ctrl"        = "No Treatment"
+  "Neg_ctrl"        = "Untreated"
 )
 
+tissue_labels <- c(Root = "Root", ABG = "Aboveground", Grain = "Grain")
+
+# Set color palette
 treatment_colors <- c(
   # BioBead formulations — blues/teals
   "BB_Bac"          = "#4E9BB5",   # medium blue
@@ -481,7 +484,7 @@ ggplot(tissue_C, aes(x = Treatment_ordered, y = mean_C, fill = Treatment)) +
                 width = 0.2, linewidth = 0.6, color = "grey30") +
   geom_text(aes(y = mean_C + se_C, label = tukey_label),
             size = 3.5, vjust = -0.4) +
-  facet_wrap(~ Tissue, scales = "free", labeller = as_labeller(tissue_labels)) +
+  facet_wrap(~ Tissue, scales = "free", labeller = as_labeller(tissue_labels)) + # Error: object 'tissue_labels' not found - entire section is outdated
   scale_x_reordered() +
   scale_fill_manual(values = treatment_colors) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
@@ -658,6 +661,78 @@ ggplot(tissue_N_g, aes(x = Treatment_ordered, y = mean_N_g, fill = Treatment)) +
     panel.grid.minor   = element_blank(),
     strip.text         = element_text(face = "bold", size = 11),
     legend.position    = "none"
+  )
+
+## Whole plant N ----
+### Data prep ----
+whole_plant_n <- tissue %>%
+  group_by(Sample_ID, Treatment) %>%
+  summarise(Whole_Plant_N_g = sum(N_g), .groups = "drop")
+
+summary_whole_plant_n <- whole_plant_n %>%
+  group_by(Treatment) %>%
+  summarise(
+    mean_whole_plant_N = mean(Whole_Plant_N_g, na.rm = TRUE),
+    se_whole_plant_N   = sd(Whole_Plant_N_g, na.rm = TRUE) / sqrt(n()),
+    n = n(),
+    .groups = "drop"
+  )
+
+### ANOVA ----
+anova_whole_plant_N <- aov(Whole_Plant_N_g ~ Treatment, data = whole_plant_n)
+summary(anova_whole_plant_N)
+
+tukey_whole_plant_N <- TukeyHSD(anova_whole_plant_N)
+tukey_whole_plant_N
+
+# Shapiro Wilk test for normality
+shapiro.test(anova_whole_plant_N$residuals)
+# W = 0.93785, p-value = 0.1461 - data normally distributed
+
+# Residuals distribution
+hist(anova_whole_plant_N$residuals, 
+     main = "Whole Plant N Residuals", 
+     xlab = "Residuals",
+     col = "lightblue",
+     breaks = 20)
+
+# Quantile-Quantile plots
+qqnorm(anova_whole_plant_N$residuals, main = "Normal Q-Q Plot - Whole Plant N Residuals")
+qqline(anova_whole_plant_N$residuals, col = "lightblue", lwd = 2)
+
+### Tukey letters ----
+# treatment-level (not tissue-level), so no combine_tissue_letters()
+letters_whole_plant_N <- get_tukey_letters(anova_whole_plant_N)
+
+### Bar plot ----
+plot_data_whole_plant_N <- summary_whole_plant_n %>%
+  left_join(letters_whole_plant_N, by = "Treatment")
+
+ggplot(plot_data_whole_plant_N, aes(x = reorder(Treatment, mean_whole_plant_N),
+                                    y = mean_whole_plant_N,
+                                    fill = Treatment)) +
+  geom_bar(stat = "identity", alpha = 0.8, color = "black", linewidth = 0.3) +
+  scale_fill_manual(values = treatment_colors) +
+  geom_errorbar(aes(ymin = mean_whole_plant_N - se_whole_plant_N,
+                    ymax = mean_whole_plant_N + se_whole_plant_N),
+                width = 0.3, linewidth = 0.5) +
+  geom_text(aes(y = mean_whole_plant_N + se_whole_plant_N + 0.01,  # nudge above error bar
+                label = tukey_label),
+            size = 4, vjust = 0) +
+  scale_x_discrete(labels = treatment_labels) +
+  labs(
+    title = expression(bold("Whole Plant N")),
+    y     = expression(bold("Nitrogen (g)")),
+    x     = NULL
+  ) +
+  theme_bw(base_size = 12) +
+  guides(fill = "none") +
+  theme(
+    axis.text.x        = element_text(angle = 45, hjust = 1, size = 10),
+    axis.title.y       = element_text(face = "bold", size = 12, margin = margin(r = 10)),
+    plot.title         = element_text(hjust = 0.5, size = 14, margin = margin(b = 15)),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor   = element_blank()
   )
 
 ## C:N ratio ----
@@ -852,7 +927,7 @@ tissue_P_mg <- summary_tissue %>%
     Treatment_ordered = reorder_within(Treatment_display, mean_P_mg, Tissue)
   )
 
-ggplot(tissue_P_mg, aes(x = Treatment_ordered, y = mean_P_g, fill = Treatment)) +
+ggplot(tissue_P_mg, aes(x = Treatment_ordered, y = mean_P_mg, fill = Treatment)) +
   geom_bar(stat = "identity", color = "black", linewidth = 0.3) +
   geom_errorbar(aes(ymin = mean_P_mg - se_P_mg, ymax = mean_P_mg + se_P_mg),
                 width = 0.2, linewidth = 0.6, color = "grey30") +
@@ -1099,6 +1174,9 @@ print(tukey_colonization)
 shapiro.test(anova_colonization$residuals)
 # W = 0.94717, p-value = 0.01593 - data not normal
 
+# KW test
+kruskal.test(AMF_colonization ~ Treatment, data = data)
+
 # Residuals histogram
 hist(anova_colonization$residuals,
      main = "Percent Total Colonization Residuals",
@@ -1267,16 +1345,16 @@ ggplot(plot_data_hyph, aes(x = reorder(Treatment, mean_pct_hyph),
 
 ## Data prep ----
 ## Pool composite ----
-# G{trt}-{k} = master plants 2k-1 and 2k (G1-1 = T1-1 + T1-2); plant 7 was not analyzed
+# G1-1 = T1-1 + T1-2; reps 7 was not analyzed with OSU
 data_pool <- data %>%
-  tidyr::separate(Sample_ID, into = c("trt_num", "plant"), sep = "-", remove = FALSE) %>%
-  mutate(trt_num = sub("^T", "", trt_num),
+  tidyr::separate(Sample_ID, into = c("trt_num", "plant"), sep = "-", remove = FALSE) %>% #decouple treatment no. and biorep
+  mutate(trt_num = sub("^T", "", trt_num), #removes T
          plant   = as.integer(plant)) %>%
-  filter(plant <= 6) %>%
+  filter(plant <= 6) %>% #filters to 6 bioreps from 7 initially
   mutate(Pool_ID = paste0("G", trt_num, "-", ceiling(plant / 2))) %>% #this is how the pool is created
   group_by(Pool_ID, Treatment) %>%
   summarise(
-    # order is important - HI first: the next lines overwrite columns of the same name inside summarise()
+    # order is important if you edit this - HI first: the next lines overwrite columns of the same name inside summarise()
     Harvest_Index    = sum(GrainWeight_g) / sum(Total_biomass - Root_biomass_g),
     AMF_colonization = mean(AMF_colonization),
     Total_biomass    = mean(Total_biomass),
@@ -1290,7 +1368,7 @@ tissue_wide <- tissue %>%
   dplyr::select(Pool_ID, Tissue, N, P, P_g) %>%
   pivot_wider(names_from = Tissue, values_from = c(N, P, P_g), names_sep = "_") %>%
   mutate(
-    Whole_Plant_P_g = (P_g_Root + P_g_ABG + P_g_Grain) / 2,    # per plant; each pool = 2 plants
+    Whole_Plant_P_g = (P_g_Root + P_g_ABG + P_g_Grain) / 2,    # per biorep; each pool = 2 plants
     P_Harvest_Index = P_g_Grain / (P_g_Root + P_g_ABG + P_g_Grain)
   )
 
@@ -1381,3 +1459,101 @@ pca_plot <- ggbiplot(pca, groups = treatments,
   theme_bw()
 
 pca_plot
+
+## RDA ----
+### Data prep ----
+rda_vars <- c("N_Root", "N_ABG", "N_Grain",          # %N by tissue
+              "P_Root", "P_ABG", "P_Grain",          # %P by tissue
+              "Whole_Plant_P_g", "P_Harvest_Index",
+              "AMF_colonization",                    # total AMF
+              "Total_biomass", "Harvest_Index")
+
+stopifnot(!anyNA(composite[, rda_vars])) # confirming no NAs
+
+# Response matrix: mixed units (%, g, ratios), so this uses a z-standardize
+resp_matrix <- composite |>
+  dplyr::select(all_of(rda_vars)) |>   # explicit namespace
+  scale()
+
+# Explanatory data frame
+explan_data <- composite |>
+  dplyr::select(Treatment) |>
+  dplyr::mutate(Treatment = droplevels(Treatment))
+
+table(explan_data$Treatment)   # expect 3 pools per treatment
+
+### PERMANOVA ----
+set.seed(42)
+adonis2(
+  resp_matrix ~ Treatment,
+  data         = explan_data,
+  method       = "euclidean",
+  permutations = 9999
+)
+
+# Dispersion check (PERMANOVA assumes similar spread among groups) 
+# n = 3 per treatment is low power
+disp_trt <- betadisper(dist(resp_matrix), explan_data$Treatment)
+set.seed(42)
+permutest(disp_trt, permutations = 9999)
+
+### Run RDA ----
+my_rda <- rda(
+  formula = resp_matrix ~ Treatment,
+  data    = explan_data,
+  scale   = FALSE   # already z-standardized above; TRUE would do it twice
+)
+
+# Inspect results
+print(my_rda)
+#   Total inertia = 11 (sum of variances of 11 z-scored variables)
+#   Constrained   = variance explained by Treatment (7 RDA axes: 8 levels - 1)
+#   Unconstrained = residual variance (PC axes)
+
+# % variance per axis
+eigenvals(my_rda) |> summary()
+
+# Adjusted R2 corrects for the 7 df spent on Treatment; report this one - 0.713
+RsquareAdj(my_rda)
+
+## Significance tests ----
+# Global test: F and p should match adonis2() above
+set.seed(42)
+anova(my_rda, permutations = 9999)
+
+# Which constrained axes carry significant treatment structure
+set.seed(42)
+anova(my_rda, by = "axis", permutations = 9999)
+
+### Triplot ----
+site_sc <- scores(my_rda, display = "sites", choices = 1:2, scaling = 2) |>
+  as.data.frame() |>
+  dplyr::mutate(Treatment = explan_data$Treatment)
+
+var_sc <- scores(my_rda, display = "species", choices = 1:2, scaling = 2) |>
+  as.data.frame() |>
+  tibble::rownames_to_column("Variable")
+
+arrow_mult <- 1   # increase if arrows are tiny relative to the points
+
+ggplot() +
+  geom_hline(yintercept = 0, colour = "grey85") +
+  geom_vline(xintercept = 0, colour = "grey85") +
+  geom_segment(data = var_sc,
+               aes(x = 0, y = 0, xend = RDA1 * arrow_mult, yend = RDA2 * arrow_mult),
+               arrow = arrow(length = unit(0.2, "cm")), colour = "grey40") +
+  geom_text(data = var_sc,
+            aes(x = RDA1 * arrow_mult * 1.1, y = RDA2 * arrow_mult * 1.1, label = Variable),
+            size = 3, colour = "grey30") +
+  geom_point(data = site_sc,
+             aes(x = RDA1, y = RDA2, colour = Treatment), size = 3) +
+  scale_colour_manual(values = treatment_colors,
+                      labels = treatment_labels,
+                      breaks = names(treatment_colors),
+                      name   = "Treatment") +
+  labs(
+    x = "RDA1 (40.7%)",   # manuallt pasted from eigenvals(my_rda) |> summary()
+    y = "RDA2 (12.5%)",
+    caption = "RDA: treatment effects on AMF colonization and plant response variables"
+  ) +
+  theme_bw()
