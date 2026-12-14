@@ -124,7 +124,7 @@ treatment_labels <- c(
   "BB_AMF"          = "BioBead (AMF)",
   "BB_Bac"          = "BioBead (Bacteria)",
   "BioBead"         = "BioBead (Mix)",
-  "Fertilizer"      = "Synthetic Fertilizer",
+  "Fertilizer"      = "Fertilizer",
   "HardyGro"        = "Commercial",
   "Hydrogel"        = "Empty Bead",
   "Microbes_Liquid" = "Liquid Consortia",
@@ -210,50 +210,6 @@ combine_tissue_letters <- function(root, abg, grain) {
     )
 }
 
-### Helper: boxplot + raw points + mean + Tukey letters
-# df         = plant-level data (one row per plant)
-# yvar       = column name as a string
-# letters_df = output of get_tukey_letters() or get_dunn_letters()
-# letter_pad = gap between the highest point and its letter, as a share of the y range
-make_box_panel <- function(df, yvar, ylab, letters_df, letter_pad = 0.06) {
-  
-  df <- df %>%
-    dplyr::filter(!is.na(.data[[yvar]])) %>%
-    dplyr::mutate(Treatment = factor(as.character(Treatment), levels = treatment_order))
-  
-  y_range <- diff(range(df[[yvar]]))
-  
-  # Letters sit above the highest point in each group (not the mean + SE, as in bar plots)
-  letter_pos <- df %>%
-    dplyr::group_by(Treatment) %>%
-    dplyr::summarise(y_top = max(.data[[yvar]]), .groups = "drop") %>%
-    dplyr::mutate(Treatment = as.character(Treatment)) %>%
-    dplyr::left_join(
-      letters_df %>%
-        dplyr::mutate(Treatment   = as.character(Treatment),
-                      tukey_label = trimws(tukey_label)),
-      by = "Treatment"
-    ) %>%
-    dplyr::mutate(Treatment = factor(Treatment, levels = treatment_order),
-                  y_lab     = y_top + letter_pad * y_range)
-  
-  ggplot(df, aes(x = Treatment, y = .data[[yvar]], fill = Treatment)) +
-    geom_boxplot(outlier.shape = NA,   # points are drawn below, so hide box outliers
-                 alpha = 0.6, width = 0.6, linewidth = 0.4) +
-    geom_point(position = position_jitter(width = 0.12, height = 0, seed = 42), # seed = same jitter every run
-               shape = 21, size = 1.8, stroke = 0.3, colour = "black") +
-    # Tukey compares means, but the box line is the median, so mark the mean too
-    stat_summary(fun = mean, geom = "point",
-                 shape = 23, size = 2.4, fill = "white", colour = "black", stroke = 0.5) +
-    geom_text(data = letter_pos,
-              aes(x = Treatment, y = y_lab, label = tukey_label),
-              inherit.aes = FALSE, size = 3.5, vjust = 0) +
-    scale_fill_manual(values = treatment_colors) +
-    scale_x_discrete(labels = treatment_labels) +
-    scale_y_continuous(expand = expansion(mult = c(0.05, 0.12))) + # headroom for letters
-    labs(x = NULL, y = ylab) +
-    theme_fig
-}
 
 # ****************************************************
 # Part 1: Wheat yield ----
@@ -375,7 +331,50 @@ ggplot(plot_data_harvestindex, aes(x = reorder(Treatment, mean_harvest_index),
   )
 
 ## Fig 1: Wheat yield (A grain weight, B harvest index) ----
-
+### Helper: boxplot + raw points + mean + Tukey letters
+# df         = plant-level data (one row per plant)
+# yvar       = column name as a string
+# letters_df = output of get_tukey_letters() or get_dunn_letters()
+# letter_pad = gap between the highest point and its letter, as a share of the y range
+make_box_panel <- function(df, yvar, ylab, letters_df, letter_pad = 0.06) {
+  
+  df <- df %>%
+    dplyr::filter(!is.na(.data[[yvar]])) %>%
+    dplyr::mutate(Treatment = factor(as.character(Treatment), levels = treatment_order))
+  
+  y_range <- diff(range(df[[yvar]]))
+  
+  # Letters sit above the highest point in each group (not the mean + SE, as in bar plots)
+  letter_pos <- df %>%
+    dplyr::group_by(Treatment) %>%
+    dplyr::summarise(y_top = max(.data[[yvar]]), .groups = "drop") %>%
+    dplyr::mutate(Treatment = as.character(Treatment)) %>%
+    dplyr::left_join(
+      letters_df %>%
+        dplyr::mutate(Treatment   = as.character(Treatment),
+                      tukey_label = trimws(tukey_label)),
+      by = "Treatment"
+    ) %>%
+    dplyr::mutate(Treatment = factor(Treatment, levels = treatment_order),
+                  y_lab     = y_top + letter_pad * y_range)
+  
+  ggplot(df, aes(x = Treatment, y = .data[[yvar]], fill = Treatment)) +
+    geom_boxplot(outlier.shape = NA,   # points are drawn below, so hide box outliers
+                 alpha = 0.6, width = 0.6, linewidth = 0.4) +
+    geom_point(position = position_jitter(width = 0.12, height = 0, seed = 42), # seed = same jitter every run
+               shape = 21, size = 1.8, stroke = 0.3, colour = "black") +
+    # Tukey compares means, but the box line is the median, so mark the mean too
+    stat_summary(fun = mean, geom = "point",
+                 shape = 23, size = 2.4, fill = "white", colour = "black", stroke = 0.5) +
+    geom_text(data = letter_pos,
+              aes(x = Treatment, y = y_lab, label = tukey_label),
+              inherit.aes = FALSE, size = 3.5, vjust = 0) +
+    scale_fill_manual(values = treatment_colors) +
+    scale_x_discrete(labels = treatment_labels) +
+    scale_y_continuous(expand = expansion(mult = c(0.05, 0.12))) + # headroom for letters
+    labs(x = NULL, y = ylab) +
+    theme_fig
+}
 theme_fig <- theme_bw(base_size = 11) +
   theme(
     axis.text.x        = element_text(angle = 45, hjust = 1, size = 9, colour = "black"),
@@ -398,8 +397,7 @@ fig1 <- fig1A + fig1B +
 fig1
 
 # Export
-# 180 mm = standard double-column width; adjust height to taste
-dir.create("publication/figures", showWarnings = FALSE, recursive = TRUE)
+# dir.create("publication/figures", showWarnings = FALSE, recursive = TRUE) <- use this to create the dir
 ggsave("publication/figures/Fig1_yield.pdf", fig1,
        width = 180, height = 95, units = "mm")
 ggsave("publication/figures/Fig1_yield.png", fig1,
@@ -1198,10 +1196,9 @@ figP <- figP_A / figP_B / (figP_C | figP_D) +
 figP
 
 # Export
-dir.create("publication/figures", showWarnings = FALSE, recursive = TRUE)
-ggsave("publication/figures/FigX_P_dynamics.pdf", figP,
+ggsave("publication/figures/Fig3_P_dynamics.pdf", figP,
        width = 180, height = 230, units = "mm")
-ggsave("publication/figures/FigX_P_dynamics.png", figP,
+ggsave("publication/figures/Fig3_P_dynamics.png", figP,
        width = 180, height = 230, units = "mm", dpi = 600)
 
 ## Crude protein ----
@@ -1633,9 +1630,9 @@ figN <- figN_A / figN_B / figN_C +
 figN
 
 # Export
-ggsave("publication/figures/FigX_N_dynamics.pdf", figN,
+ggsave("publication/figures/Fig4_N_dynamics.pdf", figN,
        width = 180, height = 210, units = "mm")
-ggsave("publication/figures/FigX_N_dynamics.png", figN,
+ggsave("publication/figures/Fig4_N_dynamics.png", figN,
        width = 180, height = 210, units = "mm", dpi = 600)
 
 # ****************************************************
@@ -1782,9 +1779,9 @@ fig_cor <- ggplot(cor_long, aes(x = Var2, y = Var1)) +
 fig_cor
 
 # Export
-ggsave("publication/figures/FigX_correlations.pdf", fig_cor,
+ggsave("publication/figures/Fig5_correlations.pdf", fig_cor,
        width = 150, height = 130, units = "mm")
-ggsave("publication/figures/FigX_correlations.png", fig_cor,
+ggsave("publication/figures/Fig5_correlations.png", fig_cor,
        width = 150, height = 130, units = "mm", dpi = 600)
 
 ## PCA ----
@@ -1865,9 +1862,9 @@ pca_plot <- ggplot() +
 
 pca_plot
 
-ggsave("publication/figures/FigX_PCA.pdf", pca_plot,
+ggsave("publication/figures/Fig6_PCA.pdf", pca_plot,
        width = 180, height = 130, units = "mm")
-ggsave("publication/figures/FigX_PCA.png", pca_plot,
+ggsave("publication/figures/Fig6_PCA.png", pca_plot,
        width = 180, height = 130, units = "mm", dpi = 600)
 
 ## RDA ----
