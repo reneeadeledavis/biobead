@@ -126,7 +126,7 @@ treatment_labels <- c(
   "BioBead"         = "BioBead (Mix)",
   "Fertilizer"      = "Fertilizer",
   "HardyGro"        = "Commercial",
-  "Hydrogel"        = "Empty Bead",
+  "Hydrogel"        = "Hydrogel",
   "Microbes_Liquid" = "Liquid Consortia",
   "Neg_ctrl"        = "Untreated"
 )
